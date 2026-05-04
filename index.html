@@ -45,11 +45,11 @@
     <h1 class="text-2xl font-bold text-gray-800 mb-8">保有株の追加・削除</h1>
     <div class="flex gap-3 mb-8">
       <button id="btn-add" onclick="setMode('add')"
-        class="flex-1 py-3 rounded-xl font-semibold text-white bg-blue-500 shadow-sm transition">
+        class="flex-1 py-3 rounded-xl font-semibold shadow-sm transition bg-blue-500 text-white">
         ＋ 追加
       </button>
       <button id="btn-remove" onclick="setMode('remove')"
-        class="flex-1 py-3 rounded-xl font-semibold text-gray-600 bg-white border border-gray-200 shadow-sm transition">
+        class="flex-1 py-3 rounded-xl font-semibold shadow-sm transition bg-white border border-gray-200 text-gray-600">
         － 削除
       </button>
     </div>
@@ -287,8 +287,8 @@
     function setMode(m) {
       mode = m;
       document.getElementById('btn-add').className =
-        'flex-1 py-3 rounded-xl font-semibold text-white shadow-sm transition ' +
-        (m === 'add' ? 'bg-blue-500' : 'bg-white border border-gray-200 text-gray-600');
+        'flex-1 py-3 rounded-xl font-semibold shadow-sm transition ' +
+        (m === 'add' ? 'bg-blue-500 text-white' : 'bg-white border border-gray-200 text-gray-600');
       document.getElementById('btn-remove').className =
         'flex-1 py-3 rounded-xl font-semibold shadow-sm transition ' +
         (m === 'remove' ? 'bg-red-500 text-white' : 'bg-white border border-gray-200 text-gray-600');
