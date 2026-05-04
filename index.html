@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>株ポートフォリオ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen pb-20">
+
+  <!-- ===== 一覧画面 ===== -->
+  <div id="screen-list" class="max-w-lg mx-auto px-4 py-8">
+    <div class="flex items-center justify-between mb-6">
+      <h1 class="text-2xl font-bold text-gray-800">保有株一覧</h1>
+      <button onclick="loadPortfolio()"
+        class="text-sm text-blue-500 font-medium px-3 py-1 rounded-lg hover:bg-blue-50 transition">
+        更新
+      </button>
+    </div>
+    <div id="loading" class="text-center py-16 text-gray-400">読み込み中...</div>
+    <div id="list-error" class="hidden text-center py-16 text-red-400"></div>
+    <div id="summary" class="hidden bg-white rounded-2xl shadow-sm border border-gray-100 p-5 mb-5">
+      <div class="text-sm text-gray-500 mb-1">含み損益合計</div>
+      <div id="total-pnl" class="text-3xl font-bold"></div>
+      <div id="total-pnl-pct" class="text-sm mt-1"></div>
+      <div class="mt-3 pt-3 border-t border-gray-100 flex justify-between text-sm text-gray-500">
+        <span>評価額合計</span>
+        <span id="total-value" class="font-medium text-gray-700"></span>
+      </div>
+      <div class="flex justify-between text-sm text-gray-500 mt-1">
+        <span>取得額合計</span>
+        <span id="total-cost" class="font-medium text-gray-700"></span>
+      </div>
+    </div>
+    <div id="holdings-list" class="hidden space-y-3"></div>
+    <div id="empty" class="hidden text-center py-16 text-gray-400">
+      <div class="text-4xl mb-3">📭</div>
+      <div>保有銘柄がありません</div>
+      <button onclick="switchTab('edit')" class="mt-4 inline-block text-blue-500 text-sm underline">銘柄を追加する</button>
+    </div>
+  </div>
+
+  <!-- ===== 追加・削除画面 ===== -->
+  <div id="screen-edit" class="hidden max-w-lg mx-auto px-4 py-8">
+    <h1 class="text-2xl font-bold text-gray-800 mb-8">保有株の追加・削除</h1>
+    <div class="flex gap-3 mb-8">
+      <button id="btn-add" onclick="setMode('add')"
+        class="flex-1 py-3 rounded-xl font-semibold text-white bg-blue-500 shadow-sm transition">
+        ＋ 追加
+      </button>
+      <button id="btn-remove" onclick="setMode('remove')"
+        class="flex-1 py-3 rounded-xl font-semibold text-gray-600 bg-white border border-gray-200 shadow-sm transition">
+        － 削除
+      </button>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-5">
+      <div>
+        <label class="block text-sm font-medium text-gray-600 mb-1">銘柄コード</label>
+        <div class="flex gap-2">
+          <input id="input-code" type="number" placeholder="例: 6458"
+            class="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
+            oninput="resetLookup()">
+          <button onclick="lookupCompany()"
+            class="px-4 py-3 bg-gray-100 hover:bg-gray-200 rounded-xl text-sm font-medium text-gray-700 transition whitespace-nowrap">
+            検索
+          </button>
+        </div>
+      </div>
+      <div id="company-section" class="hidden">
+        <label class="block text-sm font-medium text-gray-600 mb-1">会社名</label>
+        <div id="company-name"
+          class="border border-green-200 bg-green-50 rounded-xl px-4 py-3 text-lg font-medium text-green-800"></div>
+      </div>
+      <div id="manual-section" class="hidden">
+        <label class="block text-sm font-medium text-gray-600 mb-1">会社名（手動入力）</label>
+        <input id="input-name" type="text" placeholder="例: 新晃工業"
+          class="w-full border border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
+          oninput="onManualNameInput()">
+      </div>
+      <div id="loading-lookup" class="hidden text-center py-2 text-gray-400 text-sm">検索中...</div>
+      <div id="edit-error" class="hidden text-red-500 text-sm px-1"></div>
+      <div id="price-section" class="hidden space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">買値（円）</label>
+          <input id="input-price" type="number" placeholder="例: 1200"
+            class="w-full border border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">株数</label>
+          <input id="input-qty" type="number" placeholder="例: 100" min="1"
+            class="w-full border border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+        </div>
+      </div>
+      <div id="submit-section" class="hidden pt-2">
+        <button id="submit-btn" onclick="submitForm()"
+          class="w-full py-4 rounded-xl font-bold text-white text-lg bg-blue-500 hover:bg-blue-600 active:scale-95 transition shadow">
+          追加する
+        </button>
+      </div>
+    </div>
+    <div id="success-msg" class="hidden mt-6 bg-green-50 border border-green-200 rounded-2xl p-5 text-center">
+      <div class="text-3xl mb-2">✅</div>
+      <div id="success-text" class="text-green-800 font-medium"></div>
+      <button onclick="resetAll()" class="mt-4 text-sm text-gray-500 underline">続けて入力する</button>
+    </div>
+  </div>
+
+  <!-- ===== 設定画面 ===== -->
+  <div id="screen-settings" class="hidden max-w-lg mx-auto px-4 py-8">
+    <h1 class="text-2xl font-bold text-gray-800 mb-8">設定</h1>
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-5">
+      <div>
+        <label class="block text-sm font-medium text-gray-600 mb-1">GitHub Gist トークン</label>
+        <input id="input-token" type="password" placeholder="ghp_..."
+          class="w-full border border-gray-200 rounded-xl px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-400">
+        <p class="text-xs text-gray-400 mt-2">gistスコープのみのPATを入力してください。このデバイスにのみ保存されます。</p>
+      </div>
+      <button onclick="saveToken()"
+        class="w-full py-3 rounded-xl font-bold text-white bg-blue-500 hover:bg-blue-600 transition">
+        保存
+      </button>
+      <div id="token-status" class="text-sm text-center"></div>
+    </div>
+  </div>
+
+  <!-- ===== トークン未設定モーダル ===== -->
+  <div id="token-modal" class="hidden fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 px-4">
+    <div class="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl">
+      <h2 class="text-lg font-bold text-gray-800 mb-2">初期設定</h2>
+      <p class="text-sm text-gray-500 mb-4">GitHub Gist トークン（ghp_...）を入力してください。</p>
+      <input id="modal-token" type="password" placeholder="ghp_..."
+        class="w-full border border-gray-200 rounded-xl px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-400 mb-4">
+      <button onclick="saveTokenFromModal()"
+        class="w-full py-3 rounded-xl font-bold text-white bg-blue-500 hover:bg-blue-600 transition">
+        保存して続ける
+      </button>
+    </div>
+  </div>
+
+  <!-- ===== 下部タブバー ===== -->
+  <div class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 flex">
+    <button id="tab-list" onclick="switchTab('list')"
+      class="flex-1 py-4 flex flex-col items-center gap-1 text-blue-500">
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+      </svg>
+      <span class="text-xs font-medium">一覧</span>
+    </button>
+    <button id="tab-edit" onclick="switchTab('edit')"
+      class="flex-1 py-4 flex flex-col items-center gap-1 text-gray-400">
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M12 4v16m8-8H4"/>
+      </svg>
+      <span class="text-xs font-medium">追加・削除</span>
+    </button>
+    <button id="tab-settings" onclick="switchTab('settings')"
+      class="flex-1 py-4 flex flex-col items-center gap-1 text-gray-400">
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+      </svg>
+      <span class="text-xs font-medium">設定</span>
+    </button>
+  </div>
+
+  <script>
+    const GIST_ID = '7db8721a472f71ec7232c0a1c8d55301';
+    let GIST_TOKEN = localStorage.getItem('gist_token') || '';
+
+    // ===== 初期化 =====
+    function init() {
+      if (!GIST_TOKEN) {
+        document.getElementById('token-modal').classList.remove('hidden');
+      } else {
+        loadPortfolio();
+      }
+    }
+
+    function saveTokenFromModal() {
+      const t = document.getElementById('modal-token').value.trim();
+      if (!t) return;
+      localStorage.setItem('gist_token', t);
+      GIST_TOKEN = t;
+      document.getElementById('token-modal').classList.add('hidden');
+      loadPortfolio();
+    }
+
+    function saveToken() {
+      const t = document.getElementById('input-token').value.trim();
+      if (!t) return;
+      localStorage.setItem('gist_token', t);
+      GIST_TOKEN = t;
+      document.getElementById('token-status').textContent = '✅ 保存しました';
+      document.getElementById('token-status').className = 'text-sm text-center text-green-600';
+    }
+
+    // ===== タブ切り替え =====
+    function switchTab(tab) {
+      ['list','edit','settings'].forEach(s => {
+        document.getElementById(`screen-${s}`).classList.toggle('hidden', tab !== s);
+        document.getElementById(`tab-${s}`).className =
+          'flex-1 py-4 flex flex-col items-center gap-1 ' + (tab === s ? 'text-blue-500' : 'text-gray-400');
+      });
+    }
+
+    // ===== 一覧画面 =====
+    function formatYen(n) { return Math.round(n).toLocaleString('ja-JP') + '円'; }
+    function pnlColor(n) { return n > 0 ? 'text-red-500' : n < 0 ? 'text-blue-500' : 'text-gray-600'; }
+    function pnlSign(n) { return n > 0 ? '+' : ''; }
+
+    async function loadPortfolio() {
+      document.getElementById('loading').classList.remove('hidden');
+      ['summary','holdings-list','empty','list-error'].forEach(id =>
+        document.getElementById(id).classList.add('hidden'));
+      try {
+        const res = await fetch(`https://api.github.com/gists/${GIST_ID}`, {
+          headers: { 'Authorization': `Bearer ${GIST_TOKEN}` }
+        });
+        const gistData = await res.json();
+        const portfolio = JSON.parse(gistData.files['portfolio.json'].content);
+        const holdings = portfolio.holdings;
+        document.getElementById('loading').classList.add('hidden');
+        if (!holdings || holdings.length === 0) {
+          document.getElementById('empty').classList.remove('hidden');
+          return;
+        }
+        let totalCost = 0, totalValue = 0, pricesAvailable = true;
+        const cards = holdings.map(h => {
+          const qty = h.qty || 1;
+          const cost = h.buy_price * qty;
+          totalCost += cost;
+          const cp = h.current_price ?? null;
+          if (cp === null) pricesAvailable = false;
+          const value = cp !== null ? cp * qty : null;
+          if (value !== null) totalValue += value;
+          const pnl = value !== null ? value - cost : null;
+          const pnlPct = pnl !== null ? (pnl / cost * 100) : null;
+          return `
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+              <div class="flex justify-between items-start mb-3">
+                <div>
+                  <div class="font-bold text-gray-800 text-lg">${h.name}</div>
+                  <div class="text-sm text-gray-400">${h.code} · ${qty}株</div>
+                </div>
+                ${pnl !== null
+                  ? `<div class="text-right">
+                      <div class="font-bold text-lg ${pnlColor(pnl)}">${pnlSign(pnl)}${formatYen(pnl)}</div>
+                      <div class="text-sm ${pnlColor(pnlPct)}">${pnlSign(pnlPct)}${pnlPct.toFixed(2)}%</div>
+                    </div>`
+                  : `<div class="text-right text-sm text-gray-400">価格未取得</div>`}
+              </div>
+              <div class="flex justify-between text-sm text-gray-500 pt-3 border-t border-gray-100">
+                <span>買値 <span class="text-gray-700 font-medium">${formatYen(h.buy_price)}</span></span>
+                ${cp !== null
+                  ? `<span>現在 <span class="text-gray-700 font-medium">${formatYen(cp)}</span></span>`
+                  : `<span class="text-gray-400">価格未取得</span>`}
+              </div>
+              ${h.price_updated_at ? `<div class="text-xs text-gray-300 mt-2 text-right">更新: ${h.price_updated_at}</div>` : ''}
+            </div>`;
+        });
+        document.getElementById('holdings-list').innerHTML = cards.join('');
+        document.getElementById('holdings-list').classList.remove('hidden');
+        const totalPnl = pricesAvailable && totalValue > 0 ? totalValue - totalCost : null;
+        const totalPct = totalPnl !== null ? totalPnl / totalCost * 100 : null;
+        document.getElementById('total-pnl').innerHTML = totalPnl !== null
+          ? `<span class="${pnlColor(totalPnl)}">${pnlSign(totalPnl)}${formatYen(totalPnl)}</span>`
+          : `<span class="text-gray-400 text-xl">株価取得待ち</span>`;
+        document.getElementById('total-pnl-pct').innerHTML = totalPct !== null
+          ? `<span class="${pnlColor(totalPct)}">${pnlSign(totalPct)}${totalPct.toFixed(2)}%</span>` : '';
+        document.getElementById('total-value').textContent = totalValue > 0 ? formatYen(totalValue) : '―';
+        document.getElementById('total-cost').textContent = formatYen(totalCost);
+        document.getElementById('summary').classList.remove('hidden');
+      } catch {
+        document.getElementById('loading').classList.add('hidden');
+        document.getElementById('list-error').textContent = 'データの読み込みに失敗しました。';
+        document.getElementById('list-error').classList.remove('hidden');
+      }
+    }
+
+    // ===== 追加・削除画面 =====
+    let mode = 'add';
+    let resolvedName = '';
+
+    function setMode(m) {
+      mode = m;
+      document.getElementById('btn-add').className =
+        'flex-1 py-3 rounded-xl font-semibold text-white shadow-sm transition ' +
+        (m === 'add' ? 'bg-blue-500' : 'bg-white border border-gray-200 text-gray-600');
+      document.getElementById('btn-remove').className =
+        'flex-1 py-3 rounded-xl font-semibold shadow-sm transition ' +
+        (m === 'remove' ? 'bg-red-500 text-white' : 'bg-white border border-gray-200 text-gray-600');
+      document.getElementById('submit-btn').textContent = m === 'add' ? '追加する' : '削除する';
+      document.getElementById('submit-btn').className =
+        'w-full py-4 rounded-xl font-bold text-white text-lg active:scale-95 transition shadow ' +
+        (m === 'add' ? 'bg-blue-500 hover:bg-blue-600' : 'bg-red-500 hover:bg-red-600');
+      resetLookup();
+    }
+
+    function resetLookup() {
+      resolvedName = '';
+      ['company-section','manual-section','price-section','submit-section','edit-error','success-msg']
+        .forEach(id => document.getElementById(id).classList.add('hidden'));
+    }
+
+    function showManualInput() {
+      document.getElementById('manual-section').classList.remove('hidden');
+      if (mode === 'add') document.getElementById('price-section').classList.remove('hidden');
+    }
+
+    function onManualNameInput() {
+      const name = document.getElementById('input-name').value.trim();
+      resolvedName = name;
+      document.getElementById('submit-section').classList.toggle('hidden', !name);
+    }
+
+    async function lookupCompany() {
+      const code = document.getElementById('input-code').value.trim();
+      if (!code) return;
+      document.getElementById('loading-lookup').classList.remove('hidden');
+      document.getElementById('edit-error').classList.add('hidden');
+      document.getElementById('company-section').classList.add('hidden');
+      try {
+        const res = await fetch(
+          `https://query1.finance.yahoo.com/v1/finance/search?q=${code}.T&lang=ja&region=JP`,
+          { headers: { 'Accept': 'application/json' } }
+        );
+        const data = await res.json();
+        const quotes = data?.finance?.result?.[0]?.quotes || [];
+        const match = quotes.find(q => q.symbol === `${code}.T`);
+        if (match?.longname || match?.shortname) {
+          resolvedName = match.longname || match.shortname;
+          document.getElementById('company-name').textContent = resolvedName;
+          document.getElementById('company-section').classList.remove('hidden');
+          if (mode === 'add') document.getElementById('price-section').classList.remove('hidden');
+          document.getElementById('submit-section').classList.remove('hidden');
+        } else {
+          showManualInput();
+        }
+      } catch {
+        showManualInput();
+      } finally {
+        document.getElementById('loading-lookup').classList.add('hidden');
+      }
+    }
+
+    async function submitForm() {
+      const code = document.getElementById('input-code').value.trim();
+      const price = parseInt(document.getElementById('input-price').value);
+      const qty = parseInt(document.getElementById('input-qty').value) || 1;
+      if (mode === 'add' && !price) {
+        document.getElementById('edit-error').textContent = '買値を入力してください。';
+        document.getElementById('edit-error').classList.remove('hidden');
+        return;
+      }
+      const btn = document.getElementById('submit-btn');
+      btn.disabled = true;
+      btn.textContent = '処理中...';
+      try {
+        const getRes = await fetch(`https://api.github.com/gists/${GIST_ID}`, {
+          headers: { 'Authorization': `Bearer ${GIST_TOKEN}` }
+        });
+        const gistData = await getRes.json();
+        const portfolio = JSON.parse(gistData.files['portfolio.json'].content);
+        if (mode === 'add') {
+          portfolio.holdings.push({
+            code, name: resolvedName, buy_price: price, qty,
+            current_price: null, price_updated_at: null,
+            added_at: new Date().toISOString().slice(0, 10)
+          });
+        } else {
+          portfolio.holdings = portfolio.holdings.filter(h => h.code !== code);
+        }
+        portfolio.updated_at = new Date().toISOString().slice(0, 10);
+        await fetch(`https://api.github.com/gists/${GIST_ID}`, {
+          method: 'PATCH',
+          headers: { 'Authorization': `Bearer ${GIST_TOKEN}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ files: { 'portfolio.json': { content: JSON.stringify(portfolio, null, 2) } } })
+        });
+        const msg = mode === 'add'
+          ? `${resolvedName}(${code}) ${price.toLocaleString()}円 を追加しました`
+          : `${resolvedName}(${code}) を削除しました`;
+        document.getElementById('success-text').textContent = msg;
+        document.getElementById('success-msg').classList.remove('hidden');
+        document.getElementById('submit-section').classList.add('hidden');
+      } catch {
+        document.getElementById('edit-error').textContent = '更新に失敗しました。もう一度お試しください。';
+        document.getElementById('edit-error').classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = mode === 'add' ? '追加する' : '削除する';
+      }
+    }
+
+    function resetAll() {
+      document.getElementById('input-code').value = '';
+      document.getElementById('input-price').value = '';
+      document.getElementById('input-qty').value = '';
+      document.getElementById('input-name').value = '';
+      resetLookup();
+    }
+
+    // 起動時
+    init();
+  </script>
+
+</body>
+</html>
