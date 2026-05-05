@@ -90,6 +90,18 @@
           <input id="input-qty" type="number" placeholder="例: 100" min="1"
             class="w-full border border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
         </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">損切りライン（%）<span class="text-gray-400 font-normal ml-1">任意</span></label>
+          <input id="input-stop-loss" type="number" placeholder="例: 8" min="0" step="0.1"
+            class="w-full border border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+          <p class="text-xs text-gray-400 mt-1">買値からこの%下落したら自動アラート</p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">目標株価（円）<span class="text-gray-400 font-normal ml-1">任意</span></label>
+          <input id="input-target-price" type="number" placeholder="例: 1500"
+            class="w-full border border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+          <p class="text-xs text-gray-400 mt-1">この価格に達したら利確アラート</p>
+        </div>
       </div>
       <div id="submit-section" class="hidden pt-2">
         <button id="submit-btn" onclick="submitForm()"
@@ -259,6 +271,11 @@
                   : `<span class="text-gray-400">価格未取得</span>`}
               </div>
               ${h.price_updated_at ? `<div class="text-xs text-gray-300 mt-2 text-right">更新: ${h.price_updated_at}</div>` : ''}
+              ${(h.stop_loss_pct || h.target_price) ? `
+              <div class="flex gap-3 text-xs mt-2 flex-wrap">
+                ${h.stop_loss_pct ? `<span class="text-red-400">🛑 損切り: ${Math.round(h.buy_price * (1 - h.stop_loss_pct / 100)).toLocaleString()}円（-${h.stop_loss_pct}%）</span>` : ''}
+                ${h.target_price ? `<span class="text-green-500">🎯 目標: ${h.target_price.toLocaleString()}円</span>` : ''}
+              </div>` : ''}
             </div>`;
         });
         document.getElementById('holdings-list').innerHTML = cards.join('');
@@ -350,6 +367,8 @@
       const code = document.getElementById('input-code').value.trim();
       const price = parseInt(document.getElementById('input-price').value);
       const qty = parseInt(document.getElementById('input-qty').value) || 1;
+      const stopLossPct = parseFloat(document.getElementById('input-stop-loss').value) || null;
+      const targetPrice = parseInt(document.getElementById('input-target-price').value) || null;
       if (mode === 'add' && !price) {
         document.getElementById('edit-error').textContent = '買値を入力してください。';
         document.getElementById('edit-error').classList.remove('hidden');
@@ -365,11 +384,14 @@
         const gistData = await getRes.json();
         const portfolio = JSON.parse(gistData.files['portfolio.json'].content);
         if (mode === 'add') {
-          portfolio.holdings.push({
+          const newHolding = {
             code, name: resolvedName, buy_price: price, qty,
             current_price: null, price_updated_at: null,
             added_at: new Date().toISOString().slice(0, 10)
-          });
+          };
+          if (stopLossPct !== null) newHolding.stop_loss_pct = stopLossPct;
+          if (targetPrice !== null) newHolding.target_price = targetPrice;
+          portfolio.holdings.push(newHolding);
         } else {
           portfolio.holdings = portfolio.holdings.filter(h => h.code !== code);
         }
@@ -398,6 +420,8 @@
       document.getElementById('input-price').value = '';
       document.getElementById('input-qty').value = '';
       document.getElementById('input-name').value = '';
+      document.getElementById('input-stop-loss').value = '';
+      document.getElementById('input-target-price').value = '';
       resetLookup();
     }
 
