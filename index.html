@@ -9,9 +9,9 @@
 <title>株予想</title>
 <style>
 :root{--bg:#f4f5f2;--card:#fff;--ink:#1c2422;--sub:#5f6b67;--line:#dfe3de;--main:#0f5c4d;--on:#fff;
---up:#b3261e;--down:#1d5fa8;--warn-bg:#fdf1d8;--warn:#6f4a00;--soft:#e6efeb;color-scheme:light dark}
+--up:#b3261e;--down:#1d5fa8;--warn-bg:#fdf1d8;--warn:#6f4a00;--soft:#e6efeb;--s1:#257de0;--s2:#f47230;--s3:#8a938f;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#121715;--card:#1c2320;--ink:#e9eeeb;--sub:#a0aca7;--line:#313a36;
---main:#6cc7b1;--on:#08201a;--up:#ff8f85;--down:#86b9f5;--warn-bg:#3a2e12;--warn:#f3d08a;--soft:#25302c}}
+--main:#6cc7b1;--on:#08201a;--up:#ff8f85;--down:#86b9f5;--warn-bg:#3a2e12;--warn:#f3d08a;--soft:#25302c;--s1:#338ced;--s2:#e76624;--s3:#8d9893}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
 padding-bottom:calc(76px + env(safe-area-inset-bottom))}
@@ -41,7 +41,7 @@ button:disabled{opacity:.5}button:focus-visible,input:focus-visible{outline:3px 
 label{display:block;font-size:14px;margin:14px 0 4px}
 input{font:inherit;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 nav{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;border:0;background:none;border-radius:0;min-height:60px;font-size:13px;color:var(--sub);padding:0}
+nav button{flex:1;border:0;background:none;border-radius:0;min-height:60px;font-size:12px;white-space:nowrap;color:var(--sub);padding:0}
 nav button[aria-current=page]{color:var(--main);font-weight:700;box-shadow:inset 0 3px var(--main)}
 dialog{border:0;border-radius:16px;padding:20px;width:min(92vw,460px);background:var(--card);color:var(--ink);max-height:88vh;overflow:auto}
 dialog::backdrop{background:rgb(0 0 0/.45)}
@@ -49,6 +49,10 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:right;font-weight:400}
 th{color:var(--sub);font-size:13px}td:first-child,th:first-child{text-align:left}
 td:not(:first-child),th{white-space:nowrap}tr:last-child td{border-bottom:0}
+.key{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.chart{position:relative;margin-top:12px;touch-action:pan-y}.chart svg{display:block;width:100%;height:auto}
+.chart text{fill:var(--sub);font-size:11px}.read{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;min-height:42px;margin-top:10px}
+.ok{color:var(--up);font-weight:700}.ng{color:var(--down);font-weight:700}
 </style>
 </head>
 <body>
@@ -59,7 +63,7 @@ td:not(:first-child),th{white-space:nowrap}tr:last-child td{border-bottom:0}
 'use strict';
 const REPO = new URLSearchParams(location.search).get('repo') || 'daigoandou-cpu/stock-portfolio';
 const API = `https://api.github.com/repos/${REPO}/contents/data/`;
-const TABS = [['picks', '予想'], ['hold', '保有'], ['search', 'さがす'], ['score', '成績'], ['set', '設定']];
+const TABS = [['picks', '予想'], ['hold', '保有'], ['acct', '仮想口座'], ['search', 'さがす'], ['score', '成績'], ['set', '設定']];
 const STOP_PCT = 15;
 let token = localStorage.getItem('gh_token') || '';
 let tab = 'picks', D = {}, stocks = null, query = '';
@@ -103,11 +107,11 @@ async function load() {
   if (!token) { tab = 'set'; return draw(); }
   $('view').innerHTML = '<p class="empty">読み込み中…</p>';
   try {
-    const [pred, status, portfolio, watch, fb, recs, paper, trades] = await Promise.all([
+    const [pred, status, portfolio, watch, fb, recs, acct, orders, trades] = await Promise.all([
       read('predictions.json', null), read('status.json', {}), read('portfolio.json', {holdings: []}),
       read('watchlist.json', {codes: []}), read('feedback.json', null), read('recommendations.json', {weeks: []}),
-      read('paper.json', {positions: [], trades: []}), read('trades.json', {trades: []})]);
-    D = {pred, status, portfolio, watch, fb, recs, paper, trades};
+      read('account.json', null), read('orders.json', {weeks: []}), read('trades.json', {trades: []})]);
+    D = {pred, status, portfolio, watch, fb, recs, acct, orders, trades};
     draw();
   } catch (e) {
     $('view').innerHTML = `<div class="banner">${esc(e.message)}</div><button class="main" onclick="load()">もう一度読み込む</button>`; nav();
@@ -125,7 +129,7 @@ function nav() {
   $('nav').innerHTML = TABS.map(([k, n]) => `<button onclick="go('${k}')" ${k === tab ? 'aria-current="page"' : ''}>${n}</button>`).join('');
 }
 function go(k) { tab = k; draw(); scrollTo(0, 0); }
-function draw() { nav(); $('view').innerHTML = VIEWS[tab](); if (tab === 'search') startSearch();
+function draw() { nav(); $('view').innerHTML = VIEWS[tab](); if (tab === 'search') startSearch(); if (tab === 'acct') drawChart();
   if (tab === 'hold' && D.watch?.codes.length && !stocks) loadStocks().then(() => tab === 'hold' && draw()).catch(() => {}); }
 
 function banner() {
@@ -155,16 +159,16 @@ const VIEWS = {
   picks() {
     const p = D.pred;
     if (!p) return `<h1>予想</h1>${banner()}<p class="empty">まだ予想がありません。最初の自動処理が終わると表示されます。</p>`;
-    const week = D.recs.weeks.at(-1);
+    const week = D.recs.weeks.at(-1), v = p.model?.validation;
     return `<div class="head"><h1>4週間後の予想</h1><span class="sub">${md(p.day)}の終値時点</span></div>${banner()}
       <div class="world"><div>相場<b>${esc(p.mood)}</b></div>${p.world.map(w => `<div>${esc(w.label)}<b class="num">${w.value.toLocaleString('ja-JP')}</b>
         前日比 <span class="num">${w.d1 > 0 ? '+' : ''}${w.d1}${w.unit}</span></div>`).join('')}</div>
-      <h2>有望な銘柄</h2><p class="sub" style="margin-bottom:8px">TOPIXを上回りそうな順です。「勝つ確率」は4週間でTOPIXに勝つ見込みで、全体の平均は約45%です。「気になる点」は、過去の傾向では不利だった特徴です（伸びすぎの反動なども含みます）。</p>
+      <h2>有望な銘柄</h2><p class="sub" style="margin-bottom:8px">TOPIXを上回りそうな順です。「勝つ確率」は4週間でTOPIXに勝つ見込みで、${v ? `全体の平均は${Math.round(v.all_win)}%です。` : ''}「気になる点」は、過去の傾向では不利だった特徴です（伸びすぎの反動なども含みます）。</p>
       ${p.picks.map((s, i) => stockCard(s, i + 1)).join('')}
       ${week ? `<h2>今週のニュース調査（${md(week.date)}）</h2><section class="card"><p>${esc(week.world_view)}</p></section>
         ${week.picks.map(x => `<section class="card"><div class="row"><span class="name">${esc(x.rating)} ${esc(x.name)}</span>
         <span class="sub">ニュース ${x.news_score > 0 ? '+' : ''}${x.news_score}</span></div><p class="why">${esc(x.comment)}</p></section>`).join('')}` : ''}
-      <h2>避けたい銘柄</h2><section class="card"><p class="sub">過去の検証では、このグループの6割以上がTOPIXに負けました。</p>
+      <h2>避けたい銘柄</h2><section class="card"><p class="sub">${v ? `過去の検証では、このグループの${Math.round(100 - v.avoid_win)}%がTOPIXに負けました。` : 'TOPIXに負けやすいと予想した銘柄です。'}</p>
       <table><tr><th>銘柄</th><th>勝つ確率</th><th>株価</th></tr>${p.avoid.map(s => `<tr><td>${esc(s.name)} <span class="sub">${esc(s.code)}</span></td>
       <td class="num">${Math.round(s.prob)}%</td><td class="num">${price(s.close)}</td></tr>`).join('')}</table></section>
       <p class="sub">予想は外れることがあります。情報提供であり、投資の推奨ではありません。</p>`;
@@ -186,13 +190,39 @@ const VIEWS = {
       <h2>ウォッチ中</h2>${watch.length ? `<section class="card"><table>${watch.map(c => { const s = findStock(c); return `<tr><td>${esc(s?.name || '')} <span class="sub">${esc(c)}</span><div class="sub">${s ? `${price(s.close)}（${s.chg > 0 ? '+' : ''}${s.chg ?? '—'}%）・予想${rank(s.pct)}` : ''}</div></td><td><button onclick="query='${esc(c)}';go('search')">見る</button></td></tr>`; }).join('')}</table></section>`
         : '<p class="sub">「さがす」から気になる銘柄を登録できます。</p>'}`;
   },
+  acct() {
+    const A = D.acct;
+    if (!A) return `<h1>Claudeの仮想口座</h1>${banner()}<p class="empty">次の自動更新で始まります。</p>`;
+    const S = A.summary, c = S.claude, m = A.claude, sim = D.pred?.model?.simulation, week = D.orders.weeks.at(-1), ts = m.trades;
+    const row = (n, k, x) => `<tr><td><span class="key" style="background:var(--${k})"></span>${n}</td><td class="num">${yen(x.value)}</td><td>${pct(x.ret)}</td><td class="num">${x.max_drop.toFixed(1)}%</td></tr>`;
+    return `<div class="head"><h1>Claudeの仮想口座</h1><button onclick="planDialog()">資金を変える</button></div>${banner()}
+      <p class="sub" style="margin-bottom:10px">本物のお金は使っていません。毎週Claudeが売買を決め、実際の株価で結果を記録します。</p>
+      <section class="card"><p class="sub">${md(S.started)}に${yen(S.start_cash)}で開始</p><p class="big num">${yen(c.value)}</p><p>${money(c.value - S.start_cash)}（${pct(c.ret)}）</p>
+      <div class="facts"><div><span>成功</span><b class="num">${c.win}回</b></div><div><span>失敗</span><b class="num">${c.lose}回</b></div>
+      <div><span>現金</span><b class="num">${yen(m.cash)}</b></div><div><span>保有</span><b class="num">${m.positions.length}銘柄</b></div></div></section>
+      <h2>比べてみる</h2><section class="card"><div id="chart"></div>
+      <table><tr><th>種類</th><th>残高</th><th>増減</th><th>最大の落ち込み</th></tr>${row('Claude', 's1', c)}${row('機械ルール', 's2', S.rule)}${row('TOPIX', 's3', S.topix)}</table>
+      <p class="sub" style="margin-top:8px">機械ルールは、予想の上位を決まった通りに買う口座です。Claudeがこれに勝てなければ、判断に価値がないと分かります。</p></section>
+      ${week ? `<h2>今週の判断（${md(week.date)}）</h2><section class="card"><p>${esc(week.comment)}</p>${week.orders.map(o =>
+        `<p class="why"><b>${o.side === 'buy' ? '買い' : '売り'} ${esc(o.name)}</b>${o.yen ? `（約${yen(o.yen)}分）` : ''} — ${esc(o.reason)}</p>`).join('')}</section>` : ''}
+      <h2>持っている株</h2>${m.positions.map(p => `<section class="card"><div class="row"><div><span class="name">${esc(p.name)}</span><div class="sub">${esc(p.code)}・${p.shares}株・買値${price(p.entry_price)}・${p.held}営業日</div></div>
+        <div><b class="num">${price(p.price)}</b><div>${pct(p.pnl_pct)}</div></div></div><p class="why">${esc(p.reason)}</p></section>`).join('') || '<p class="sub">まだ何も買っていません。最初の判断は、次の火曜の朝です。</p>'}
+      <h2>終わった売買</h2>${ts.length ? ts.slice(-20).reverse().map(t => `<section class="card"><div class="row"><div><span class="${t.pnl > 0 ? 'ok">成功' : 'ng">失敗'}</span> <span class="name">${esc(t.name)}</span>
+        <div class="sub">${md(t.entry_day)}〜${md(t.exit_day)}・${price(t.entry_price)}→${price(t.exit_price)}・${t.shares}株</div></div><div>${money(t.pnl)}<div>${pct(t.pnl_pct)}</div></div></div>
+        <p class="why">買った理由: ${esc(t.buy_reason)}<br>売った理由: ${esc(t.sell_reason)}</p></section>`).join('') : '<p class="sub">売却すると、成功か失敗かがここに残ります。</p>'}
+      ${sim ? `<h2>過去で試した場合</h2><section class="card"><p class="sub">${sim.from}〜${sim.to}に、機械ルールを${yen(sim.start_cash)}で始めた結果です。買う銘柄を変えて${sim.runs}通り試しました。</p>
+        <table><tr><td>うまくいかなかった場合</td><td>${pct(sim.low)}</td></tr><tr><td>真ん中</td><td>${pct(sim.mid)}</td></tr><tr><td>うまくいった場合</td><td>${pct(sim.high)}</td></tr><tr><td>TOPIX</td><td>${pct(sim.topix)}</td></tr>
+        <tr><td>途中の落ち込み（真ん中）</td><td class="num">${sim.max_drop}%</td></tr></table>
+        <p class="sub" style="margin-top:8px">相場全体が${sim.topix > 0 ? '上がった' : '下がった'}時期の結果です。${esc(sim.note || '')}Claude自身の判断は過去では試せないため、これからの記録で確かめます。</p></section>` : ''}
+      <p class="sub">売買ごとに0.1%の費用を引いています。配当は含みません。</p>`;
+  },
   search: () => `<h1>銘柄をさがす</h1><label for="q">会社名か銘柄コード</label>
     <input id="q" type="search" autocomplete="off" value="${esc(query)}" oninput="query=this.value;showResults()"><div id="res" style="margin-top:16px"></div>`,
   score() {
     const f = D.fb, v = D.pred?.model?.validation;
     const line = (n, s) => `<tr><td>${n}</td><td class="num">${s.n}件</td><td class="num">${s.n ? Math.round(s.win) + '%' : '—'}</td><td>${s.n ? pct(s.excess) : '—'}</td></tr>`;
     const why = (t, a) => a?.length ? `<p class="why">${t}: ${a.map(r => `${esc(r.reason)}（${pct(r.excess)}）`).join('、')}</p>` : '';
-    const pt = D.paper.trades, rt = D.trades.trades;
+    const rt = D.trades.trades;
     return `<h1>成績</h1><h2>予想の答え合わせ</h2><section class="card">${f?.picks.n ? '' : '<p class="sub">最初の結果は、記録を始めてから約4週間後に出ます。</p>'}
       ${f ? `<table><tr><th>種類</th><th>件数</th><th>勝率</th><th>TOPIX比</th></tr>${line('有望', f.picks)}${line('避けたい', f.avoid)}${line('ニュース調査の◎', f.ai_best)}</table>
       ${why('当たりやすい根拠', f.strong_reasons)}${why('外れやすい根拠', f.weak_reasons)}
@@ -202,9 +232,6 @@ const VIEWS = {
       ${v ? `<h2>過去データでの検証</h2><section class="card"><p class="sub">${v.from}〜${v.to}（${v.weeks}週）を、当時のデータだけで予想した結果です。</p>
       <table><tr><th>種類</th><th>勝率</th><th>TOPIX比</th></tr><tr><td>有望（上位8銘柄）</td><td class="num">${v.top_win}%</td><td>${pct(v.top_excess, 2)}</td></tr>
       <tr><td>全体の平均</td><td class="num">${v.all_win}%</td><td>${pct(v.all_excess, 2)}</td></tr><tr><td>避けたい（下位1割）</td><td class="num">${v.avoid_win}%</td><td>${pct(v.avoid_excess, 2)}</td></tr></table></section>` : ''}
-      <h2>仮想売買</h2><section class="card"><p class="sub">上位銘柄を実際に買っていたら、の記録です。</p><p>決済 ${pt.length}件 ${money(pt.reduce((a, t) => a + t.pnl, 0))}</p>
-      ${D.paper.positions.length || pt.length ? `<table>${D.paper.positions.map(p => `<tr><td>${esc(p.name)}</td><td>${p.entry_price ? '保有中' : '翌営業日に買う予定'}</td><td>${pct(p.pnl_pct)}</td></tr>`).join('')}
-      ${pt.slice(-10).reverse().map(t => `<tr><td>${esc(t.name)}</td><td>${md(t.exit_day)} ${esc(t.reason)}</td><td>${pct(t.pnl_pct)}</td></tr>`).join('')}</table>` : ''}</section>
       <h2>実際の売却</h2><section class="card"><p>${rt.length}件 ${money(rt.reduce((a, t) => a + t.pnl, 0))}</p>
       ${rt.length ? `<table>${rt.slice(-20).reverse().map(t => `<tr><td>${esc(t.name)}</td><td>${md(t.exit_date)}</td><td>${money(t.pnl)}</td></tr>`).join('')}</table>` : ''}</section>`;
   },
@@ -214,6 +241,46 @@ const VIEWS = {
     <section class="card"><p>データ: ${esc(D.status?.day || '未取得')}時点</p><p class="sub">最後の更新 ${esc((D.status?.finished_at || '—').slice(0, 16).replace('T', ' '))}・予想の学習 ${esc(D.pred?.model?.trained_through || '—')}まで</p></section>`,
 };
 function saveToken() { const t = $('tk').value.trim(); if (!t) return; token = t; localStorage.setItem('gh_token', t); tab = 'picks'; load(); }
+
+/* ---- 仮想口座のグラフ ---- */
+function drawChart() {
+  const box = $('chart'), h = D.acct?.history;
+  if (!box) return;
+  if (h.length < 3) { box.innerHTML = '<p class="sub" style="margin-bottom:8px">グラフは、記録が3日分たまると表示されます。</p>'; return; }
+  const W = 340, H = 180, L = 44, R = 10, T = 8, B = 22, names = ['Claude', '機械ルール', 'TOPIX'], keys = ['s1', 's2', 's3'];
+  const all = h.flatMap(r => r.slice(1)), lo0 = Math.min(...all), hi0 = Math.max(...all);
+  const raw = Math.max(hi0 - lo0, h[0][1] * .02) / 3, mag = 10 ** Math.floor(Math.log10(raw)), unit = [1, 2, 5, 10].map(k => k * mag).find(u => u >= raw);
+  const lo = Math.floor(lo0 / unit) * unit, hi = Math.max(Math.ceil(hi0 / unit) * unit, lo + unit);
+  const x = i => L + (W - L - R) * i / (h.length - 1), y = v => T + (H - T - B) * (hi - v) / (hi - lo);
+  const man = v => (v / 1e4).toFixed(unit < 1e3 ? 2 : unit < 1e4 ? 1 : 0) + '万';
+  let g = '';
+  for (let v = lo; v <= hi + unit / 2; v += unit) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${man(v)}</text>`;
+  // TOPIX→機械ルール→Claudeの順に描き、見たいClaudeを一番上にする
+  for (const k of [2, 1, 0]) g += `<polyline fill="none" stroke="var(--${keys[k]})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${h.map((r, i) => `${x(i).toFixed(1)},${y(r[k + 1]).toFixed(1)}`).join(' ')}"/>`;
+  box.innerHTML = `<div class="read"></div><div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="残高の推移。数値は下の表にあります">${g}
+    <text x="${L}" y="${H - 6}">${md(h[0][0])}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">${md(h.at(-1)[0])}</text><line id="cross" y1="${T}" y2="${H - B}" stroke="var(--sub)" visibility="hidden"/></svg></div>`;
+  const svg = box.querySelector('svg'), read = box.querySelector('.read');
+  const show = (i, on) => {
+    read.innerHTML = `<span class="sub">${md(h[i][0])}</span>` + names.map((n, k) => `<span><span class="key" style="background:var(--${keys[k]})"></span><b class="num">${yen(h[i][k + 1])}</b> <span class="sub">${n}</span></span>`).join('');
+    const c = $('cross'); c.setAttribute('x1', x(i)); c.setAttribute('x2', x(i)); c.setAttribute('visibility', on ? 'visible' : 'hidden');
+  };
+  const move = e => { const b = svg.getBoundingClientRect(), px = (e.clientX - b.left) / b.width * W;
+    show(Math.min(h.length - 1, Math.max(0, Math.round((px - L) / (W - L - R) * (h.length - 1)))), true); };
+  svg.addEventListener('pointermove', move); svg.addEventListener('pointerdown', move);
+  svg.addEventListener('pointerleave', () => show(h.length - 1, false));
+  show(h.length - 1, false);
+}
+function planDialog() {
+  openDialog(`<h1>仮想口座をやり直す</h1><p class="sub" style="margin-top:8px">金額を変えると、Claude・機械ルールの記録は消えて、次の自動更新から新しく始まります。</p>
+    ${field('p-cash', '最初の資金（円）', D.acct.start_cash)}<p id="p-err" class="err"></p>
+    <div class="btns"><button onclick="dlg.close()">やめる</button><button class="main" id="p-ok" onclick="savePlan()">やり直す</button></div>`);
+}
+async function savePlan() {
+  const cash = num('p-cash');
+  if (!cash || cash < 10000 || cash > 1e8) return $('p-err').textContent = '1万円〜1億円の数字で入れてください。';
+  await submit('p', () => update('account_plan.json', `account: 資金${cash}円でやり直し`, o => { o.start_cash = Math.round(cash); o.reset_at = jst().slice(0, 19) + '+09:00'; }), 'acct');
+  if (!$('dlg').open) alert('次の自動更新から、新しい資金で始まります。');
+}
 
 /* ---- 検索 ---- */
 const norm = s => String(s).normalize('NFKC').toUpperCase().replace(/\s/g, '');
@@ -288,9 +355,9 @@ async function sell(code) {
       buy_date: h.buy_date ?? null, exit_price: p, exit_date: today(), pnl, pnl_pct: Math.round((p / h.buy_price - 1) * 1000) / 10}); });
   });
 }
-async function submit(id, work) {
+async function submit(id, work, next = 'hold') {
   $(id + '-ok').disabled = true; $(id + '-err').textContent = '';
-  try { await work(); $('dlg').close(); go('hold'); }
+  try { await work(); $('dlg').close(); go(next); }
   catch (e) { $(id + '-err').textContent = e.message; $(id + '-ok').disabled = false; }
 }
 load();
