@@ -1,475 +1,299 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>株ポートフォリオ</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="株予想">
+<title>株予想</title>
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--ink:#1c2422;--sub:#5f6b67;--line:#dfe3de;--main:#0f5c4d;--on:#fff;
+--up:#b3261e;--down:#1d5fa8;--warn-bg:#fdf1d8;--warn:#6f4a00;--soft:#e6efeb;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#121715;--card:#1c2320;--ink:#e9eeeb;--sub:#a0aca7;--line:#313a36;
+--main:#6cc7b1;--on:#08201a;--up:#ff8f85;--down:#86b9f5;--warn-bg:#3a2e12;--warn:#f3d08a;--soft:#25302c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
+padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+main{max-width:620px;margin:0 auto;padding:20px 16px}
+h1{font-size:22px;margin:0}h2{font-size:16px;margin:28px 0 8px}
+p{margin:0}.sub{color:var(--sub);font-size:13px}.up{color:var(--up)}.down{color:var(--down)}
+.num{font-variant-numeric:tabular-nums}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.row>:first-child{min-width:0;overflow-wrap:anywhere}.row>:last-child{text-align:right;flex:none}
+.name{font-weight:700}.big{font-size:28px;font-weight:700;line-height:1.3}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;margin-top:10px;font-size:14px}
+.facts div{display:flex;justify-content:space-between;gap:8px}.facts span{color:var(--sub)}
+.why{margin-top:10px;font-size:14px}.why b{font-weight:600}
+.tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:6px;background:var(--soft);margin-top:8px}
+.tag.bad{background:var(--warn-bg);color:var(--warn)}
+.banner{background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:12px 16px;margin-bottom:12px;font-size:14px}
+.world{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin:0 -16px;padding-inline:16px}
+.world div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;flex:none;font-size:13px}
+.world b{display:block;font-size:15px}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);
+padding:10px 14px;min-height:44px}
+button.main{background:var(--main);color:var(--on);border-color:var(--main);font-weight:700;width:100%}
+button:disabled{opacity:.5}button:focus-visible,input:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.btns button{flex:1}
+label{display:block;font-size:14px;margin:14px 0 4px}
+input{font:inherit;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+nav{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;border-radius:0;min-height:60px;font-size:13px;color:var(--sub);padding:0}
+nav button[aria-current=page]{color:var(--main);font-weight:700;box-shadow:inset 0 3px var(--main)}
+dialog{border:0;border-radius:16px;padding:20px;width:min(92vw,460px);background:var(--card);color:var(--ink);max-height:88vh;overflow:auto}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+.err{color:var(--up);font-size:14px;margin-top:10px}.empty{text-align:center;color:var(--sub);padding:40px 12px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:right;font-weight:400}
+th{color:var(--sub);font-size:13px}td:first-child,th:first-child{text-align:left}
+td:not(:first-child),th{white-space:nowrap}tr:last-child td{border-bottom:0}
+</style>
 </head>
-<body class="bg-gray-50 min-h-screen pb-20">
+<body>
+<main id="view" aria-live="polite"></main>
+<nav id="nav"></nav>
+<dialog id="dlg"></dialog>
+<script>
+'use strict';
+const REPO = new URLSearchParams(location.search).get('repo') || 'daigoandou-cpu/stock-portfolio';
+const API = `https://api.github.com/repos/${REPO}/contents/data/`;
+const TABS = [['picks', '予想'], ['hold', '保有'], ['search', 'さがす'], ['score', '成績'], ['set', '設定']];
+const STOP_PCT = 15;
+let token = localStorage.getItem('gh_token') || '';
+let tab = 'picks', D = {}, stocks = null, query = '';
 
-  <!-- ===== 一覧画面 ===== -->
-  <div id="screen-list" class="max-w-lg mx-auto px-4 py-8">
-    <div class="flex items-center justify-between mb-6">
-      <h1 class="text-2xl font-bold text-gray-800">保有株一覧</h1>
-      <button onclick="loadPortfolio()"
-        class="text-sm text-blue-500 font-medium px-3 py-1 rounded-lg hover:bg-blue-50 transition">
-        更新
-      </button>
-    </div>
-    <div id="loading" class="text-center py-16 text-gray-400">読み込み中...</div>
-    <div id="list-error" class="hidden text-center py-16 text-red-400"></div>
-    <div id="summary" class="hidden bg-white rounded-2xl shadow-sm border border-gray-100 p-5 mb-5">
-      <div class="text-sm text-gray-500 mb-1">含み損益合計</div>
-      <div id="total-pnl" class="text-3xl font-bold"></div>
-      <div id="total-pnl-pct" class="text-sm mt-1"></div>
-      <div class="mt-3 pt-3 border-t border-gray-100 flex justify-between text-sm text-gray-500">
-        <span>評価額合計</span>
-        <span id="total-value" class="font-medium text-gray-700"></span>
-      </div>
-      <div class="flex justify-between text-sm text-gray-500 mt-1">
-        <span>取得額合計</span>
-        <span id="total-cost" class="font-medium text-gray-700"></span>
-      </div>
-    </div>
-    <div id="holdings-list" class="hidden space-y-3"></div>
-    <div id="empty" class="hidden text-center py-16 text-gray-400">
-      <div class="text-4xl mb-3">📭</div>
-      <div>保有銘柄がありません</div>
-      <button onclick="switchTab('edit')" class="mt-4 inline-block text-blue-500 text-sm underline">銘柄を追加する</button>
-    </div>
-  </div>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const yen = v => v == null ? '—' : Math.round(v).toLocaleString('ja-JP') + '円';
+const price = v => v == null ? '—' : Number(v).toLocaleString('ja-JP', {maximumFractionDigits: 1}) + '円';
+const pct = (v, d = 1) => v == null ? '—' : `<span class="num ${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${Number(v).toFixed(d)}%</span>`;
+const money = v => `<span class="num ${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${Math.round(v).toLocaleString('ja-JP')}円</span>`;
+const rank = p => p == null ? '対象外' : p >= .5 ? `上位${Math.max(1, Math.round((1 - p) * 100))}%` : `下位${Math.max(1, Math.round(p * 100))}%`;
+const md = s => s ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}` : '—';
+const jst = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString();
+const today = () => jst().slice(0, 10);
 
-  <!-- ===== 追加・削除画面 ===== -->
-  <div id="screen-edit" class="hidden max-w-lg mx-auto px-4 py-8">
-    <h1 class="text-2xl font-bold text-gray-800 mb-8">保有株の追加・削除</h1>
-    <div class="flex gap-3 mb-8">
-      <button id="btn-add" onclick="setMode('add')"
-        class="flex-1 py-3 rounded-xl font-semibold shadow-sm transition bg-blue-500 text-white">
-        ＋ 追加
-      </button>
-      <button id="btn-remove" onclick="setMode('remove')"
-        class="flex-1 py-3 rounded-xl font-semibold shadow-sm transition bg-white border border-gray-200 text-gray-600">
-        － 売却・削除
-      </button>
-    </div>
-    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-5">
-      <div>
-        <label class="block text-sm font-medium text-gray-600 mb-1">銘柄コード</label>
-        <div class="flex gap-2">
-          <input id="input-code" type="number" placeholder="例: 6458"
-            class="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
-            oninput="resetLookup()">
-          <button onclick="lookupCompany()"
-            class="px-4 py-3 bg-gray-100 hover:bg-gray-200 rounded-xl text-sm font-medium text-gray-700 transition whitespace-nowrap">
-            検索
-          </button>
-        </div>
-      </div>
-      <div id="company-section" class="hidden">
-        <label class="block text-sm font-medium text-gray-600 mb-1">会社名</label>
-        <div id="company-name"
-          class="border border-green-200 bg-green-50 rounded-xl px-4 py-3 text-lg font-medium text-green-800"></div>
-      </div>
-      <div id="manual-section" class="hidden">
-        <label class="block text-sm font-medium text-gray-600 mb-1">会社名（手動入力）</label>
-        <input id="input-name" type="text" placeholder="例: 新晃工業"
-          class="w-full border border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
-          oninput="onManualNameInput()">
-      </div>
-      <div id="loading-lookup" class="hidden text-center py-2 text-gray-400 text-sm">検索中...</div>
-      <div id="edit-error" class="hidden text-red-500 text-sm px-1"></div>
-      <div id="price-section" class="hidden space-y-4">
-        <div>
-          <label class="block text-sm font-medium text-gray-600 mb-1">買値（円）</label>
-          <input id="input-price" type="number" placeholder="例: 1200"
-            class="w-full border border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-gray-600 mb-1">株数</label>
-          <input id="input-qty" type="number" placeholder="例: 100" min="1"
-            class="w-full border border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-gray-600 mb-1">損切りライン（%）<span class="text-gray-400 font-normal ml-1">空欄なら8%</span></label>
-          <input id="input-stop-loss" type="number" placeholder="8" min="0" step="0.1"
-            class="w-full border border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
-          <p class="text-xs text-gray-400 mt-1">買値からこの%下落したら日次チェックがアラート</p>
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-gray-600 mb-1">目標株価（円）<span class="text-gray-400 font-normal ml-1">空欄なら買値+15%</span></label>
-          <input id="input-target-price" type="number" placeholder="例: 1500"
-            class="w-full border border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
-          <p class="text-xs text-gray-400 mt-1">この価格に達したら利確アラート</p>
-        </div>
-      </div>
-      <div id="submit-section" class="hidden pt-2">
-        <button id="submit-btn" onclick="submitForm()"
-          class="w-full py-4 rounded-xl font-bold text-white text-lg bg-blue-500 hover:bg-blue-600 active:scale-95 transition shadow">
-          追加する
-        </button>
-      </div>
-    </div>
-    <div id="success-msg" class="hidden mt-6 bg-green-50 border border-green-200 rounded-2xl p-5 text-center">
-      <div class="text-3xl mb-2">✅</div>
-      <div id="success-text" class="text-green-800 font-medium"></div>
-      <button onclick="resetAll()" class="mt-4 text-sm text-gray-500 underline">続けて入力する</button>
-    </div>
-  </div>
+/* ---- データの読み書き ---- */
+async function gh(path, opt = {}, raw = false) {
+  const r = await fetch(API + path + (opt.method ? '' : '?ref=main'), {cache: 'no-store', ...opt, headers: {
+    Authorization: `Bearer ${token}`, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json'}});
+  if (!r.ok) { const e = new Error(r.status === 401 || r.status === 403 ? 'トークンが無効か、期限が切れています。設定で入れ直してください。'
+    : `通信に失敗しました（${r.status}）`); e.status = r.status; throw e; }
+  return r.json();
+}
+const read = (name, fallback) => gh(name, {}, true).catch(e => { if (e.status === 404) return fallback; throw e; });
+const b64 = s => { let b = ''; new TextEncoder().encode(s).forEach(c => b += String.fromCharCode(c)); return btoa(b); };
+const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
 
-  <!-- ===== 設定画面 ===== -->
-  <div id="screen-settings" class="hidden max-w-lg mx-auto px-4 py-8">
-    <h1 class="text-2xl font-bold text-gray-800 mb-8">設定</h1>
-    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-5">
-      <div>
-        <label class="block text-sm font-medium text-gray-600 mb-1">GitHub トークン</label>
-        <input id="input-token" type="password" placeholder="github_pat_..."
-          class="w-full border border-gray-200 rounded-xl px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-400">
-        <p class="text-xs text-gray-400 mt-2">stock-portfolioリポジトリのContents読み書き権限を持つfine-grained PATを入力してください。このデバイスにのみ保存されます。</p>
-      </div>
-      <button onclick="saveToken()"
-        class="w-full py-3 rounded-xl font-bold text-white bg-blue-500 hover:bg-blue-600 transition">
-        保存
-      </button>
-      <div id="token-status" class="text-sm text-center"></div>
-    </div>
-  </div>
+/* 最新を読み直してから書く。自動処理と同時に書き込んだときはやり直す */
+async function update(name, message, change) {
+  for (let i = 0; ; i++) {
+    const f = await gh(name), obj = JSON.parse(unb64(f.content));
+    change(obj);
+    try {
+      await gh(name, {method: 'PUT', body: JSON.stringify({message: message + ' [skip ci]', branch: 'main', sha: f.sha,
+        content: b64(JSON.stringify(obj, null, 2) + '\n')})});
+      return obj;
+    } catch (e) { if (i >= 3 || ![409, 422].includes(e.status)) throw e; await new Promise(r => setTimeout(r, 800 * (i + 1))); }
+  }
+}
+async function load() {
+  if (!token) { tab = 'set'; return draw(); }
+  $('view').innerHTML = '<p class="empty">読み込み中…</p>';
+  try {
+    const [pred, status, portfolio, watch, fb, recs, paper, trades] = await Promise.all([
+      read('predictions.json', null), read('status.json', {}), read('portfolio.json', {holdings: []}),
+      read('watchlist.json', {codes: []}), read('feedback.json', null), read('recommendations.json', {weeks: []}),
+      read('paper.json', {positions: [], trades: []}), read('trades.json', {trades: []})]);
+    D = {pred, status, portfolio, watch, fb, recs, paper, trades};
+    draw();
+  } catch (e) {
+    $('view').innerHTML = `<div class="banner">${esc(e.message)}</div><button class="main" onclick="load()">もう一度読み込む</button>`; nav();
+  }
+}
+async function loadStocks() {
+  if (stocks) return;
+  const t = await read('stocks.json', {columns: [], rows: []});
+  stocks = t.rows.map(r => Object.fromEntries(t.columns.map((c, i) => [c, r[i]])));
+}
+const findStock = code => stocks?.find(s => s.code === code);
 
-  <!-- ===== トークン未設定モーダル ===== -->
-  <div id="token-modal" class="hidden fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 px-4">
-    <div class="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl">
-      <h2 class="text-lg font-bold text-gray-800 mb-2">初期設定</h2>
-      <p class="text-sm text-gray-500 mb-4">GitHubトークン（github_pat_...）を入力してください。</p>
-      <input id="modal-token" type="password" placeholder="github_pat_..."
-        class="w-full border border-gray-200 rounded-xl px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-400 mb-4">
-      <button onclick="saveTokenFromModal()"
-        class="w-full py-3 rounded-xl font-bold text-white bg-blue-500 hover:bg-blue-600 transition">
-        保存して続ける
-      </button>
-    </div>
-  </div>
+/* ---- 画面 ---- */
+function nav() {
+  $('nav').innerHTML = TABS.map(([k, n]) => `<button onclick="go('${k}')" ${k === tab ? 'aria-current="page"' : ''}>${n}</button>`).join('');
+}
+function go(k) { tab = k; draw(); scrollTo(0, 0); }
+function draw() { nav(); $('view').innerHTML = VIEWS[tab](); if (tab === 'search') startSearch();
+  if (tab === 'hold' && D.watch?.codes.length && !stocks) loadStocks().then(() => tab === 'hold' && draw()).catch(() => {}); }
 
-  <!-- ===== 下部タブバー ===== -->
-  <div class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 flex">
-    <button id="tab-list" onclick="switchTab('list')"
-      class="flex-1 py-4 flex flex-col items-center gap-1 text-blue-500">
-      <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-          d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
-      </svg>
-      <span class="text-xs font-medium">一覧</span>
-    </button>
-    <button id="tab-edit" onclick="switchTab('edit')"
-      class="flex-1 py-4 flex flex-col items-center gap-1 text-gray-400">
-      <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-          d="M12 4v16m8-8H4"/>
-      </svg>
-      <span class="text-xs font-medium">追加・削除</span>
-    </button>
-    <button id="tab-settings" onclick="switchTab('settings')"
-      class="flex-1 py-4 flex flex-col items-center gap-1 text-gray-400">
-      <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-          d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-      </svg>
-      <span class="text-xs font-medium">設定</span>
-    </button>
-  </div>
+function banner() {
+  const s = D.status || {}, out = [];
+  // 次の営業日の翌朝10時を過ぎても更新がなければ、止まっていると判断する
+  if (s.next_day && Date.now() > Date.parse(s.next_day + 'T10:00:00+09:00') + 86400e3)
+    out.push(`データの更新が止まっています（最後は${md(s.day)}）。GitHubの「Actions」でエラーを確認してください。`);
+  (s.warnings || []).forEach(w => out.push(esc(w)));
+  return out.map(t => `<div class="banner">${t}</div>`).join('');
+}
+function stockCard(s, i) {
+  return `<section class="card"><div class="row"><div><span class="name">${i ? i + '. ' : ''}${esc(s.name)}</span>
+    <div class="sub">${esc(s.code)}・${esc(s.sector)}</div></div>
+    <div><b class="num">${price(s.close)}</b><div class="sub">前日比 ${pct(s.chg)}</div></div></div>
+    ${s.prob == null ? '<p class="tag">売買が少ないため予想の対象外です</p>' : `<div class="facts">
+      <div><span>勝つ確率</span><b class="num">${Math.round(s.prob)}%</b></div><div><span>予想順位</span><b>${rank(s.pct)}</b></div>
+      <div><span>予想PER</span><b class="num">${s.per == null ? '—' : s.per + '倍'}</b></div><div><span>配当利回り</span><b class="num">${s.dy == null ? '—' : s.dy.toFixed(1) + '%'}</b></div></div>
+      <p class="why"><span class="sub">4週間後の目安</span> <b class="num">${yen(s.low)}〜${yen(s.high)}</b></p>
+      ${s.good?.length ? `<p class="why">良い点: ${s.good.map(esc).join('、')}</p>` : ''}
+      ${s.bad?.length ? `<p class="why">気になる点: ${s.bad.slice(0, 2).map(esc).join('、')}</p>` : ''}
+      ${s.prob_pct != null && s.prob_pct <= .1 ? '<span class="tag bad">負けやすい銘柄（下位1割）</span>' : ''}`}
+    ${s.earn ? `<span class="tag bad">${md(s.earn)}に決算発表</span>` : ''}
+    <div class="btns"><button onclick="buyDialog('${esc(s.code)}')">買ったら登録</button>
+    <button onclick="toggleWatch('${esc(s.code)}',this)">${D.watch?.codes.includes(s.code) ? 'ウォッチ解除' : 'ウォッチする'}</button></div></section>`;
+}
+const VIEWS = {
+  picks() {
+    const p = D.pred;
+    if (!p) return `<h1>予想</h1>${banner()}<p class="empty">まだ予想がありません。最初の自動処理が終わると表示されます。</p>`;
+    const week = D.recs.weeks.at(-1);
+    return `<div class="head"><h1>4週間後の予想</h1><span class="sub">${md(p.day)}の終値時点</span></div>${banner()}
+      <div class="world"><div>相場<b>${esc(p.mood)}</b></div>${p.world.map(w => `<div>${esc(w.label)}<b class="num">${w.value.toLocaleString('ja-JP')}</b>
+        前日比 <span class="num">${w.d1 > 0 ? '+' : ''}${w.d1}${w.unit}</span></div>`).join('')}</div>
+      <h2>有望な銘柄</h2><p class="sub" style="margin-bottom:8px">TOPIXを上回りそうな順です。「勝つ確率」は4週間でTOPIXに勝つ見込みで、全体の平均は約45%です。「気になる点」は、過去の傾向では不利だった特徴です（伸びすぎの反動なども含みます）。</p>
+      ${p.picks.map((s, i) => stockCard(s, i + 1)).join('')}
+      ${week ? `<h2>今週のニュース調査（${md(week.date)}）</h2><section class="card"><p>${esc(week.world_view)}</p></section>
+        ${week.picks.map(x => `<section class="card"><div class="row"><span class="name">${esc(x.rating)} ${esc(x.name)}</span>
+        <span class="sub">ニュース ${x.news_score > 0 ? '+' : ''}${x.news_score}</span></div><p class="why">${esc(x.comment)}</p></section>`).join('')}` : ''}
+      <h2>避けたい銘柄</h2><section class="card"><p class="sub">過去の検証では、このグループの6割以上がTOPIXに負けました。</p>
+      <table><tr><th>銘柄</th><th>勝つ確率</th><th>株価</th></tr>${p.avoid.map(s => `<tr><td>${esc(s.name)} <span class="sub">${esc(s.code)}</span></td>
+      <td class="num">${Math.round(s.prob)}%</td><td class="num">${price(s.close)}</td></tr>`).join('')}</table></section>
+      <p class="sub">予想は外れることがあります。情報提供であり、投資の推奨ではありません。</p>`;
+  },
+  hold() {
+    const judged = Object.fromEntries((D.pred?.holdings || []).map(h => [h.code, h])), hs = D.portfolio.holdings;
+    const cost = hs.reduce((a, h) => a + h.shares * h.buy_price, 0), val = hs.reduce((a, h) => a + h.shares * (h.current_price ?? h.buy_price), 0);
+    const watch = D.watch.codes;
+    return `<div class="head"><h1>保有株</h1><button onclick="buyDialog()">追加する</button></div>${banner()}
+      ${hs.length ? `<section class="card"><p class="sub">評価額</p><p class="big num">${yen(val)}</p><p>${money(val - cost)}（${pct((val / cost - 1) * 100)}）</p></section>`
+        : '<p class="empty">保有株はまだありません。<br>買った株を登録すると、毎日の判定と決算の予告が届きます。</p>'}
+      ${hs.map(h => { const j = judged[h.code], now = h.current_price ?? h.buy_price, g = (now - h.buy_price) * h.shares;
+        return `<section class="card"><div class="row"><div><span class="name">${esc(h.name)}</span><div class="sub">${esc(h.code)}・${h.shares.toLocaleString()}株・買値${price(h.buy_price)}</div></div>
+        <div><b class="num">${price(now)}</b><div>${money(g)}</div></div></div>
+        ${j ? `<p class="why"><b>${esc(j.label)}</b>${j.reasons.length ? ' — ' + j.reasons.map(esc).join('、') : ''}</p>
+          <p class="sub">予想順位 ${rank(j.pct)}${j.prob == null ? '' : `・勝つ確率 ${Math.round(j.prob)}%`}</p>` : '<p class="sub" style="margin-top:8px">判定は次の更新で表示されます</p>'}
+        <p class="sub">損切り ${price(h.stop_loss_price)}${h.target_price ? `・目標 ${price(h.target_price)}` : ''}</p>
+        <div class="btns"><button onclick="sellDialog('${esc(h.code)}')">売った</button></div></section>`; }).join('')}
+      <h2>ウォッチ中</h2>${watch.length ? `<section class="card"><table>${watch.map(c => { const s = findStock(c); return `<tr><td>${esc(s?.name || '')} <span class="sub">${esc(c)}</span><div class="sub">${s ? `${price(s.close)}（${s.chg > 0 ? '+' : ''}${s.chg ?? '—'}%）・予想${rank(s.pct)}` : ''}</div></td><td><button onclick="query='${esc(c)}';go('search')">見る</button></td></tr>`; }).join('')}</table></section>`
+        : '<p class="sub">「さがす」から気になる銘柄を登録できます。</p>'}`;
+  },
+  search: () => `<h1>銘柄をさがす</h1><label for="q">会社名か銘柄コード</label>
+    <input id="q" type="search" autocomplete="off" value="${esc(query)}" oninput="query=this.value;showResults()"><div id="res" style="margin-top:16px"></div>`,
+  score() {
+    const f = D.fb, v = D.pred?.model?.validation;
+    const line = (n, s) => `<tr><td>${n}</td><td class="num">${s.n}件</td><td class="num">${s.n ? Math.round(s.win) + '%' : '—'}</td><td>${s.n ? pct(s.excess) : '—'}</td></tr>`;
+    const why = (t, a) => a?.length ? `<p class="why">${t}: ${a.map(r => `${esc(r.reason)}（${pct(r.excess)}）`).join('、')}</p>` : '';
+    const pt = D.paper.trades, rt = D.trades.trades;
+    return `<h1>成績</h1><h2>予想の答え合わせ</h2><section class="card">${f?.picks.n ? '' : '<p class="sub">最初の結果は、記録を始めてから約4週間後に出ます。</p>'}
+      ${f ? `<table><tr><th>種類</th><th>件数</th><th>勝率</th><th>TOPIX比</th></tr>${line('有望', f.picks)}${line('避けたい', f.avoid)}${line('ニュース調査の◎', f.ai_best)}</table>
+      ${why('当たりやすい根拠', f.strong_reasons)}${why('外れやすい根拠', f.weak_reasons)}
+      <p class="why sub">ニュース点の重み ${f.news.weight}（実績${f.news.n}件。30件から順位に反映します）</p>` : ''}</section>
+      ${f?.weekly.length ? `<h2>週ごとの結果</h2><section class="card"><table><tr><th>予想した日</th><th>勝率</th><th>TOPIX比</th></tr>${f.weekly.slice(-12).reverse().map(w =>
+        `<tr><td>${w.day}</td><td class="num">${Math.round(w.win)}%</td><td>${pct(w.excess)}</td></tr>`).join('')}</table></section>` : ''}
+      ${v ? `<h2>過去データでの検証</h2><section class="card"><p class="sub">${v.from}〜${v.to}（${v.weeks}週）を、当時のデータだけで予想した結果です。</p>
+      <table><tr><th>種類</th><th>勝率</th><th>TOPIX比</th></tr><tr><td>有望（上位8銘柄）</td><td class="num">${v.top_win}%</td><td>${pct(v.top_excess, 2)}</td></tr>
+      <tr><td>全体の平均</td><td class="num">${v.all_win}%</td><td>${pct(v.all_excess, 2)}</td></tr><tr><td>避けたい（下位1割）</td><td class="num">${v.avoid_win}%</td><td>${pct(v.avoid_excess, 2)}</td></tr></table></section>` : ''}
+      <h2>仮想売買</h2><section class="card"><p class="sub">上位銘柄を実際に買っていたら、の記録です。</p><p>決済 ${pt.length}件 ${money(pt.reduce((a, t) => a + t.pnl, 0))}</p>
+      ${D.paper.positions.length || pt.length ? `<table>${D.paper.positions.map(p => `<tr><td>${esc(p.name)}</td><td>${p.entry_price ? '保有中' : '翌営業日に買う予定'}</td><td>${pct(p.pnl_pct)}</td></tr>`).join('')}
+      ${pt.slice(-10).reverse().map(t => `<tr><td>${esc(t.name)}</td><td>${md(t.exit_day)} ${esc(t.reason)}</td><td>${pct(t.pnl_pct)}</td></tr>`).join('')}</table>` : ''}</section>
+      <h2>実際の売却</h2><section class="card"><p>${rt.length}件 ${money(rt.reduce((a, t) => a + t.pnl, 0))}</p>
+      ${rt.length ? `<table>${rt.slice(-20).reverse().map(t => `<tr><td>${esc(t.name)}</td><td>${md(t.exit_date)}</td><td>${money(t.pnl)}</td></tr>`).join('')}</table>` : ''}</section>`;
+  },
+  set: () => `<h1>設定</h1><section class="card" style="margin-top:12px"><label for="tk" style="margin-top:0">GitHubトークン</label>
+    <input id="tk" type="password" autocomplete="off" placeholder="github_pat_…"><p class="sub" style="margin-top:8px">stock-portfolioだけを対象に「Contents」の読み書きを許可したトークンを入れてください。この端末の中だけに保存されます。</p>
+    <div class="btns"><button class="main" onclick="saveToken()">保存する</button></div></section>
+    <section class="card"><p>データ: ${esc(D.status?.day || '未取得')}時点</p><p class="sub">最後の更新 ${esc((D.status?.finished_at || '—').slice(0, 16).replace('T', ' '))}・予想の学習 ${esc(D.pred?.model?.trained_through || '—')}まで</p></section>`,
+};
+function saveToken() { const t = $('tk').value.trim(); if (!t) return; token = t; localStorage.setItem('gh_token', t); tab = 'picks'; load(); }
 
-  <script>
-    const REPO = 'daigoandou-cpu/stock-portfolio';
-    const PORTFOLIO_PATH = 'data/portfolio.json';
-    const TRADES_PATH = 'data/trades.json';
-    let GH_TOKEN = localStorage.getItem('gh_token') || '';
+/* ---- 検索 ---- */
+const norm = s => String(s).normalize('NFKC').toUpperCase().replace(/\s/g, '');
+async function startSearch() {
+  if (!stocks) $('res').innerHTML = '<p class="sub">銘柄データを読み込み中…</p>';
+  try { await loadStocks(); } catch (e) { if ($('res')) $('res').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  if (tab === 'search') showResults();
+}
+function matches(q, n) { q = norm(q); return q ? stocks.filter(s => s.code === q || norm(s.name).includes(q) || s.code.startsWith(q)).sort((a, b) => (b.code === q) - (a.code === q)).slice(0, n) : []; }
+function showResults() {
+  if (!stocks) return;
+  const r = matches(query, 15);
+  $('res').innerHTML = r.length ? r.map(s => stockCard(s)).join('') : `<p class="empty">${query ? '見つかりませんでした。東証の普通株だけが対象です。' : '約3,700銘柄の予想を確認できます。'}</p>`;
+}
+async function toggleWatch(code, btn) {
+  btn.disabled = true;
+  try {
+    const on = !D.watch.codes.includes(code);
+    D.watch = await update('watchlist.json', `watch: ${code}`, w => { w.codes = w.codes.filter(c => c !== code); if (on) w.codes.push(code); });
+    btn.textContent = on ? 'ウォッチ解除' : 'ウォッチする';
+  } catch (e) { alert(e.message); }
+  btn.disabled = false;
+}
 
-    function b64encodeUtf8(str) {
-      return btoa(String.fromCharCode(...new TextEncoder().encode(str)));
-    }
-    function b64decodeUtf8(b64) {
-      const bin = atob(b64.replace(/\n/g, ''));
-      return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
-    }
-    function today() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
-
-    async function ghGetFile(path) {
-      const res = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}?ref=main`, {
-        headers: { 'Authorization': `Bearer ${GH_TOKEN}`, 'Accept': 'application/vnd.github+json' }
-      });
-      if (res.status === 404) return { obj: null, sha: null };
-      if (!res.ok) throw new Error(`GET ${path}: ${res.status}`);
-      const data = await res.json();
-      return { obj: JSON.parse(b64decodeUtf8(data.content)), sha: data.sha };
-    }
-
-    async function ghPutFile(path, obj, sha, message) {
-      const body = { message, branch: 'main', content: b64encodeUtf8(JSON.stringify(obj, null, 2) + '\n') };
-      if (sha) body.sha = sha;
-      const res = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, {
-        method: 'PUT',
-        headers: { 'Authorization': `Bearer ${GH_TOKEN}`, 'Accept': 'application/vnd.github+json',
-                   'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-      if (!res.ok) throw new Error(`PUT ${path}: ${res.status}`);
-    }
-
-    // ===== 初期化 =====
-    function init() {
-      if (!GH_TOKEN) {
-        document.getElementById('token-modal').classList.remove('hidden');
-      } else {
-        loadPortfolio();
-      }
-    }
-
-    function saveTokenFromModal() {
-      const t = document.getElementById('modal-token').value.trim();
-      if (!t) return;
-      localStorage.setItem('gh_token', t);
-      GH_TOKEN = t;
-      document.getElementById('token-modal').classList.add('hidden');
-      loadPortfolio();
-    }
-
-    function saveToken() {
-      const t = document.getElementById('input-token').value.trim();
-      if (!t) return;
-      localStorage.setItem('gh_token', t);
-      GH_TOKEN = t;
-      document.getElementById('token-status').textContent = '✅ 保存しました';
-      document.getElementById('token-status').className = 'text-sm text-center text-green-600';
-    }
-
-    // ===== タブ切り替え =====
-    function switchTab(tab) {
-      ['list','edit','settings'].forEach(s => {
-        document.getElementById(`screen-${s}`).classList.toggle('hidden', tab !== s);
-        document.getElementById(`tab-${s}`).className =
-          'flex-1 py-4 flex flex-col items-center gap-1 ' + (tab === s ? 'text-blue-500' : 'text-gray-400');
-      });
-    }
-
-    // ===== 一覧画面 =====
-    function formatYen(n) { return Math.round(n).toLocaleString('ja-JP') + '円'; }
-    function pnlColor(n) { return n > 0 ? 'text-red-500' : n < 0 ? 'text-blue-500' : 'text-gray-600'; }
-    function pnlSign(n) { return n > 0 ? '+' : ''; }
-
-    async function loadPortfolio() {
-      document.getElementById('loading').classList.remove('hidden');
-      ['summary','holdings-list','empty','list-error'].forEach(id =>
-        document.getElementById(id).classList.add('hidden'));
-      try {
-        const { obj: portfolio } = await ghGetFile(PORTFOLIO_PATH);
-        const holdings = portfolio?.holdings || [];
-        document.getElementById('loading').classList.add('hidden');
-        if (holdings.length === 0) {
-          document.getElementById('empty').classList.remove('hidden');
-          return;
-        }
-        let totalCost = 0, totalValue = 0, pricesAvailable = true;
-        const cards = holdings.map(h => {
-          const shares = h.shares || 1;
-          const cost = h.buy_price * shares;
-          totalCost += cost;
-          const cp = h.current_price ?? null;
-          if (cp === null) pricesAvailable = false;
-          const value = cp !== null ? cp * shares : null;
-          if (value !== null) totalValue += value;
-          const pnl = value !== null ? value - cost : null;
-          const pnlPct = pnl !== null ? (pnl / cost * 100) : null;
-          return `
-            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
-              <div class="flex justify-between items-start mb-3">
-                <div>
-                  <div class="font-bold text-gray-800 text-lg">${h.name}</div>
-                  <div class="text-sm text-gray-400">${h.code} · ${shares}株</div>
-                </div>
-                ${pnl !== null
-                  ? `<div class="text-right">
-                      <div class="font-bold text-lg ${pnlColor(pnl)}">${pnlSign(pnl)}${formatYen(pnl)}</div>
-                      <div class="text-sm ${pnlColor(pnlPct)}">${pnlSign(pnlPct)}${pnlPct.toFixed(2)}%</div>
-                    </div>`
-                  : `<div class="text-right text-sm text-gray-400">価格未取得</div>`}
-              </div>
-              <div class="flex justify-between text-sm text-gray-500 pt-3 border-t border-gray-100">
-                <span>買値 <span class="text-gray-700 font-medium">${formatYen(h.buy_price)}</span></span>
-                ${cp !== null
-                  ? `<span>現在 <span class="text-gray-700 font-medium">${formatYen(cp)}</span></span>`
-                  : `<span class="text-gray-400">価格未取得</span>`}
-              </div>
-              ${h.price_updated_at ? `<div class="text-xs text-gray-300 mt-2 text-right">更新: ${h.price_updated_at}</div>` : ''}
-              ${(h.stop_loss_price || h.target_price) ? `
-              <div class="flex gap-3 text-xs mt-2 flex-wrap">
-                ${h.stop_loss_price ? `<span class="text-red-400">🛑 損切り: ${h.stop_loss_price.toLocaleString()}円</span>` : ''}
-                ${h.target_price ? `<span class="text-green-500">🎯 目標: ${h.target_price.toLocaleString()}円</span>` : ''}
-              </div>` : ''}
-            </div>`;
-        });
-        document.getElementById('holdings-list').innerHTML = cards.join('');
-        document.getElementById('holdings-list').classList.remove('hidden');
-        const totalPnl = pricesAvailable && totalValue > 0 ? totalValue - totalCost : null;
-        const totalPct = totalPnl !== null ? totalPnl / totalCost * 100 : null;
-        document.getElementById('total-pnl').innerHTML = totalPnl !== null
-          ? `<span class="${pnlColor(totalPnl)}">${pnlSign(totalPnl)}${formatYen(totalPnl)}</span>`
-          : `<span class="text-gray-400 text-xl">株価取得待ち</span>`;
-        document.getElementById('total-pnl-pct').innerHTML = totalPct !== null
-          ? `<span class="${pnlColor(totalPct)}">${pnlSign(totalPct)}${totalPct.toFixed(2)}%</span>` : '';
-        document.getElementById('total-value').textContent = totalValue > 0 ? formatYen(totalValue) : '―';
-        document.getElementById('total-cost').textContent = formatYen(totalCost);
-        document.getElementById('summary').classList.remove('hidden');
-      } catch {
-        document.getElementById('loading').classList.add('hidden');
-        document.getElementById('list-error').textContent = 'データの読み込みに失敗しました。設定タブでトークンを確認してください。';
-        document.getElementById('list-error').classList.remove('hidden');
-      }
-    }
-
-    // ===== 追加・削除画面 =====
-    let mode = 'add';
-    let resolvedName = '';
-
-    function setMode(m) {
-      mode = m;
-      document.getElementById('btn-add').className =
-        'flex-1 py-3 rounded-xl font-semibold shadow-sm transition ' +
-        (m === 'add' ? 'bg-blue-500 text-white' : 'bg-white border border-gray-200 text-gray-600');
-      document.getElementById('btn-remove').className =
-        'flex-1 py-3 rounded-xl font-semibold shadow-sm transition ' +
-        (m === 'remove' ? 'bg-red-500 text-white' : 'bg-white border border-gray-200 text-gray-600');
-      document.getElementById('submit-btn').textContent = m === 'add' ? '追加する' : '売却・削除する';
-      document.getElementById('submit-btn').className =
-        'w-full py-4 rounded-xl font-bold text-white text-lg active:scale-95 transition shadow ' +
-        (m === 'add' ? 'bg-blue-500 hover:bg-blue-600' : 'bg-red-500 hover:bg-red-600');
-      resetLookup();
-    }
-
-    function resetLookup() {
-      resolvedName = '';
-      ['company-section','manual-section','price-section','submit-section','edit-error','success-msg']
-        .forEach(id => document.getElementById(id).classList.add('hidden'));
-    }
-
-    function showManualInput() {
-      document.getElementById('manual-section').classList.remove('hidden');
-      if (mode === 'add') document.getElementById('price-section').classList.remove('hidden');
-    }
-
-    function onManualNameInput() {
-      const name = document.getElementById('input-name').value.trim();
-      resolvedName = name;
-      document.getElementById('submit-section').classList.toggle('hidden', !name);
-    }
-
-    async function lookupCompany() {
-      const code = document.getElementById('input-code').value.trim();
-      if (!code) return;
-      document.getElementById('loading-lookup').classList.remove('hidden');
-      document.getElementById('edit-error').classList.add('hidden');
-      document.getElementById('company-section').classList.add('hidden');
-      try {
-        const res = await fetch(
-          `https://query1.finance.yahoo.com/v1/finance/search?q=${code}.T&lang=ja&region=JP`,
-          { headers: { 'Accept': 'application/json' } }
-        );
-        const data = await res.json();
-        const quotes = data?.finance?.result?.[0]?.quotes || [];
-        const match = quotes.find(q => q.symbol === `${code}.T`);
-        if (match?.longname || match?.shortname) {
-          resolvedName = match.longname || match.shortname;
-          document.getElementById('company-name').textContent = resolvedName;
-          document.getElementById('company-section').classList.remove('hidden');
-          if (mode === 'add') document.getElementById('price-section').classList.remove('hidden');
-          document.getElementById('submit-section').classList.remove('hidden');
-        } else {
-          showManualInput();
-        }
-      } catch {
-        showManualInput();
-      } finally {
-        document.getElementById('loading-lookup').classList.add('hidden');
-      }
-    }
-
-    async function submitForm() {
-      const code = document.getElementById('input-code').value.trim();
-      const price = parseInt(document.getElementById('input-price').value);
-      const shares = parseInt(document.getElementById('input-qty').value) || 1;
-      const stopLossPct = parseFloat(document.getElementById('input-stop-loss').value) || 8;
-      const targetPrice = parseInt(document.getElementById('input-target-price').value)
-        || Math.round(price * 1.15);
-      if (mode === 'add' && !price) {
-        document.getElementById('edit-error').textContent = '買値を入力してください。';
-        document.getElementById('edit-error').classList.remove('hidden');
-        return;
-      }
-      const btn = document.getElementById('submit-btn');
-      btn.disabled = true;
-      btn.textContent = '処理中...';
-      try {
-        const pf = await ghGetFile(PORTFOLIO_PATH);
-        const portfolio = pf.obj || { holdings: [] };
-        let msg;
-        if (mode === 'add') {
-          portfolio.holdings = portfolio.holdings.filter(h => h.code !== code);
-          portfolio.holdings.push({
-            code, name: resolvedName, shares,
-            buy_price: price, buy_date: today(),
-            target_price: targetPrice,
-            stop_loss_price: Math.round(price * (1 - stopLossPct / 100)),
-            current_price: price, price_updated_at: today()
-          });
-          portfolio.updated_at = today();
-          await ghPutFile(PORTFOLIO_PATH, portfolio, pf.sha,
-            `buy(app): ${resolvedName}(${code}) ${price}円×${shares}株 [skip ci]`);
-          msg = `${resolvedName}(${code}) ${price.toLocaleString()}円×${shares}株 を追加しました`;
-        } else {
-          const h = portfolio.holdings.find(x => x.code === code);
-          if (!h) throw new Error('not held');
-          portfolio.holdings = portfolio.holdings.filter(x => x.code !== code);
-          portfolio.updated_at = today();
-          const exitPrice = h.current_price ?? h.buy_price;
-          const pnl = Math.round((h.shares || 1) * (exitPrice - h.buy_price));
-          const tr = await ghGetFile(TRADES_PATH);
-          const trades = tr.obj || { trades: [] };
-          trades.trades.push({
-            code: h.code, name: h.name, shares: h.shares || 1,
-            buy_price: h.buy_price, buy_date: h.buy_date ?? null,
-            exit_price: exitPrice, exit_date: today(),
-            pnl, pnl_pct: Number(((exitPrice / h.buy_price - 1) * 100).toFixed(1))
-          });
-          await ghPutFile(PORTFOLIO_PATH, portfolio, pf.sha,
-            `sell(app): ${h.name}(${code}) [skip ci]`);
-          await ghPutFile(TRADES_PATH, trades, tr.sha,
-            `sell(app): ${h.name}(${code}) 実現損益${pnl}円 [skip ci]`);
-          msg = `${h.name}(${code}) を売却・削除しました（実現損益 ${pnl >= 0 ? '+' : ''}${pnl.toLocaleString()}円）`;
-        }
-        document.getElementById('success-text').textContent = msg;
-        document.getElementById('success-msg').classList.remove('hidden');
-        document.getElementById('submit-section').classList.add('hidden');
-      } catch {
-        document.getElementById('edit-error').textContent = '更新に失敗しました。もう一度お試しください。';
-        document.getElementById('edit-error').classList.remove('hidden');
-      } finally {
-        btn.disabled = false;
-        btn.textContent = mode === 'add' ? '追加する' : '売却・削除する';
-      }
-    }
-
-    function resetAll() {
-      document.getElementById('input-code').value = '';
-      document.getElementById('input-price').value = '';
-      document.getElementById('input-qty').value = '';
-      document.getElementById('input-name').value = '';
-      document.getElementById('input-stop-loss').value = '';
-      document.getElementById('input-target-price').value = '';
-      resetLookup();
-    }
-
-    // 起動時
-    init();
-  </script>
-
+/* ---- 買い・売りの登録 ---- */
+function openDialog(html) { $('dlg').innerHTML = html; $('dlg').showModal(); }
+const field = (id, label, v = '', extra = '') => `<label for="${id}">${label}</label><input id="${id}" value="${esc(v)}" inputmode="decimal" autocomplete="off" ${extra}>`;
+const num = id => { const n = Number(norm($(id).value).replace(/[,円株%]/g, '')); return $(id).value.trim() && Number.isFinite(n) && n > 0 ? n : null; };
+async function buyDialog(code = '') {
+  openDialog('<p>読み込み中…</p>');
+  try { await loadStocks(); } catch (e) { return openDialog(`<p class="err">${esc(e.message)}</p><div class="btns"><button onclick="dlg.close()">閉じる</button></div>`); }
+  const s = findStock(code);
+  openDialog(`<h1>買った株を登録</h1><label for="b-code">銘柄コード</label><input id="b-code" value="${esc(code)}" autocomplete="off" oninput="showName()"><p id="b-name" class="sub"></p>
+    ${field('b-shares', '株数', 100)}${field('b-price', '買値（1株・円）', s ? s.close : '')}${field('b-stop', '損切りライン（買値から何%下）', STOP_PCT)}${field('b-target', '目標株価（円・なくてもよい）')}
+    <p id="b-err" class="err"></p><div class="btns"><button onclick="dlg.close()">やめる</button><button class="main" id="b-ok" onclick="buy()">登録する</button></div>`);
+  showName();
+}
+function showName() { const s = findStock(norm($('b-code').value)); $('b-name').textContent = s ? `${s.name}（${price(s.close)}）` : ''; if (s && !$('b-price').value) $('b-price').value = s.close; }
+async function buy() {
+  const code = norm($('b-code').value), s = findStock(code), shares = num('b-shares'), p = num('b-price'), stop = num('b-stop') ?? STOP_PCT, target = num('b-target');
+  if (!s) return $('b-err').textContent = '銘柄コードが見つかりません。';
+  if (!shares || !p) return $('b-err').textContent = '株数と買値を数字で入れてください。';
+  if (stop >= 100) return $('b-err').textContent = '損切りラインは100より小さい数字にしてください。';
+  await submit('b', async () => {
+    D.portfolio = await update('portfolio.json', `buy(app): ${s.name}(${code})`, o => {
+      const old = o.holdings.find(h => h.code === code), n = shares + (old?.shares || 0);
+      const avg = Math.round((shares * p + (old ? old.shares * old.buy_price : 0)) / n * 100) / 100;   // 買い増しは平均単価
+      o.holdings = o.holdings.filter(h => h.code !== code);
+      o.holdings.push({code, name: s.name, shares: n, buy_price: avg, buy_date: old?.buy_date || today(), target_price: target,
+        stop_loss_price: Math.round(avg * (1 - stop / 100) * 10) / 10, current_price: s.close, price_updated_at: D.status.day || today(),
+        ...(old?.split_checked ? {split_checked: old.split_checked} : {})});
+    });
+  });
+}
+function sellDialog(code) {
+  const h = D.portfolio.holdings.find(x => x.code === code);
+  openDialog(`<h1>${esc(h.name)}を売った</h1>${field('s-shares', `株数（保有${h.shares}株）`, h.shares)}${field('s-price', '売値（1株・円）', h.current_price ?? h.buy_price)}
+    <p id="s-err" class="err"></p><div class="btns"><button onclick="dlg.close()">やめる</button><button class="main" id="s-ok" onclick="sell('${esc(code)}')">登録する</button></div>`);
+}
+async function sell(code) {
+  const h = D.portfolio.holdings.find(x => x.code === code), n = num('s-shares'), p = num('s-price');
+  if (!n || !p) return $('s-err').textContent = '株数と売値を数字で入れてください。';
+  if (n > h.shares) return $('s-err').textContent = `保有は${h.shares}株です。`;
+  await submit('s', async () => {
+    const pnl = Math.round(n * (p - h.buy_price));
+    D.portfolio = await update('portfolio.json', `sell(app): ${h.name}(${code})`, o => {
+      const x = o.holdings.find(y => y.code === code);
+      if (!x) throw new Error('すでに売却済みです。');
+      x.shares -= n; o.holdings = o.holdings.filter(y => y.shares > 0);
+    });
+    D.trades = await update('trades.json', `sell(app): ${h.name}(${code}) 実現損益${pnl}円`, o => { o.trades.push({code, name: h.name, shares: n, buy_price: h.buy_price,
+      buy_date: h.buy_date ?? null, exit_price: p, exit_date: today(), pnl, pnl_pct: Math.round((p / h.buy_price - 1) * 1000) / 10}); });
+  });
+}
+async function submit(id, work) {
+  $(id + '-ok').disabled = true; $(id + '-err').textContent = '';
+  try { await work(); $('dlg').close(); go('hold'); }
+  catch (e) { $(id + '-err').textContent = e.message; $(id + '-ok').disabled = false; }
+}
+load();
+</script>
 </body>
 </html>
